@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campelo: Medicina Inteligente</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: { 50: '#f0f7ff', 100: '#e0effe', 500: '#0066ff', 600: '#0052cc', 900: '#1e3a8a' },
+                        ui: { success: '#10b981', warning: '#f59e0b', danger: '#ef4444', surface: '#f8fafc', border: '#e2e8f0' }
+                    },
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background-color: #f8fafc; color: #1e293b; height: 100vh; overflow: hidden; }
+        .sidebar-nav.active { background-color: #eff6ff; color: #0066ff; border-right: 3px solid #0066ff; }
+        .card-shadow { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.05); }
+        .custom-scroll::-webkit-scrollbar { width: 5px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .chart-container { position: relative; width: 100%; height: 280px; }
+        .login-gradient { background: radial-gradient(circle at top left, #0066ff, #001a4d); }
+        .gender-btn.active { background-color: #0066ff; color: white; border-color: #0066ff; }
+        
+        @media print {
+            body * { visibility: hidden; }
+            #print-area, #print-area * { visibility: visible; }
+            #print-area { position: absolute; left: 0; top: 0; width: 100%; padding: 1.5cm; background: white; color: black; }
+            .no-print { display: none !important; }
+        }
+
+        .animate-fade-in { animation: fadeIn 0.3s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="font-sans flex">
+
+    <!-- Area de Impressão (Hidden na UI) -->
+    <div id="print-area" class="hidden">
+        <div class="border-b-2 border-brand-500 pb-4 mb-6 flex justify-between items-end">
+            <div>
+                <h1 id="print-doc-title" class="text-2xl font-black text-brand-900 uppercase tracking-tighter">DOCUMENTO MÉDICO</h1>
+                <p id="print-doctor-info" class="font-bold text-slate-700 text-sm"></p>
+                <p id="print-doctor-spec" class="text-[10px] text-slate-500 uppercase tracking-widest"></p>
+            </div>
+            <div class="text-right text-[9px] text-slate-400 uppercase font-bold">
+                <p>DATA: <span id="print-date"></span></p>
+                <p>ID DIGITAL: <span id="print-token"></span></p>
+            </div>
+        </div>
+        <div class="mb-8">
+            <p class="text-[9px] font-black text-slate-400 uppercase mb-1">Paciente</p>
+            <h2 id="print-patient-name" class="text-xl font-bold text-slate-800 border-b border-slate-100 pb-2"></h2>
+        </div>
+        <div id="print-content" class="min-h-[400px] text-sm leading-relaxed whitespace-pre-wrap text-slate-700 italic"></div>
+        <div class="mt-20 flex flex-col items-center">
+            <div class="w-48 h-px bg-slate-300 mb-2"></div>
+            <p id="print-footer-name" class="font-bold text-slate-800 text-xs"></p>
+            <p id="print-footer-crm" class="text-[10px] text-slate-500"></p>
+        </div>
+    </div>
+
+    <!-- Tela de Autenticação -->
+    <div id="auth-screen" class="fixed inset-0 z-[100] login-gradient flex items-center justify-center p-6">
+        <div class="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl p-10 animate-fade-in">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-brand-500 rounded-2xl flex items-center justify-center text-white text-3xl mx-auto mb-4 shadow-xl">
+                    <i class="fa-solid fa-notes-medical"></i>
+                </div>
+                <h1 class="text-2xl font-black text-slate-900 tracking-tighter uppercase">CAMPELO<span class="text-brand-500">.i</span></h1>
+                <p class="text-slate-400 text-[9px] font-black uppercase tracking-widest mt-1">Medicina Inteligente</p>
+            </div>
+
+            <div id="login-form" class="space-y-4">
+                <input type="email" id="login-email" placeholder="E-mail" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                <input type="password" id="login-pass" placeholder="Senha" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                <button onclick="handleLogin()" class="w-full py-4 bg-brand-500 text-white rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-lg hover:bg-brand-600 transition-all">Acessar Painel</button>
+                <p class="text-center text-xs text-slate-500">Novo aqui? <button onclick="toggleAuth(true)" class="text-brand-500 font-bold hover:underline">Criar conta profissional</button></p>
+            </div>
+
+            <div id="register-form" class="hidden space-y-4">
+                <div class="flex gap-2 p-1 bg-slate-100 rounded-2xl mb-2">
+                    <button onclick="setGender('M')" id="gender-m" class="gender-btn flex-grow py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all active">Doutor (M)</button>
+                    <button onclick="setGender('F')" id="gender-f" class="gender-btn flex-grow py-3 rounded-xl text-[9px] font-black uppercase tracking-widest transition-all">Doutora (F)</button>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <input type="text" id="reg-name" placeholder="Nome Completo" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                    <input type="text" id="reg-crm" placeholder="CRM/UF" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                </div>
+                <input type="text" id="reg-spec" placeholder="Especialidade" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                <input type="email" id="reg-email" placeholder="E-mail" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                <input type="password" id="reg-pass" placeholder="Senha" class="w-full p-4 bg-slate-50 border border-slate-200 rounded-2xl text-sm outline-none">
+                
+                <div class="space-y-1">
+                    <label class="text-[8px] font-black uppercase text-slate-400 ml-2">Foto de Perfil (Opcional)</label>
+                    <input type="file" id="reg-photo" accept="image/*" class="w-full text-xs text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-[10px] file:font-black file:bg-brand-50 file:text-brand-600 hover:file:bg-brand-100">
+                </div>
+
+                <button onclick="handleRegister()" class="w-full py-4 bg-ui-success text-white rounded-2xl font-black uppercase tracking-widest text-[10px] shadow-lg hover:bg-emerald-600 transition-all">Finalizar Cadastro</button>
+                <p class="text-center text-xs text-slate-500">Já tem conta? <button onclick="toggleAuth(false)" class="text-brand-500 font-bold hover:underline">Fazer Login</button></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interface Principal -->
+    <div id="app-interface" class="hidden w-full h-full flex overflow-hidden">
+        
+        <!-- Sidebar Navigation -->
+        <aside class="w-20 lg:w-72 bg-white border-r border-ui-border flex flex-col shrink-0">
+            <div class="p-8 flex items-center gap-4">
+                <div class="w-10 h-10 bg-brand-500 rounded-xl flex items-center justify-center text-white shadow-lg shrink-0">
+                    <i class="fa-solid fa-notes-medical text-xl"></i>
+                </div>
+                <div class="hidden lg:block">
+                    <span class="text-lg font-black text-slate-900 tracking-tighter uppercase leading-none">CAMPELO<span class="text-brand-500">.i</span></span>
+                    <p class="text-[7px] font-black text-slate-400 uppercase tracking-widest">Medical Intelligence</p>
+                </div>
+            </div>
+
+            <nav class="flex-grow mt-4 space-y-1">
+                <button onclick="navigate('dashboard')" id="nav-dashboard" class="sidebar-nav active w-full flex items-center gap-5 px-8 py-5 transition-all">
+                    <i class="fa-solid fa-grid-2 text-xl"></i>
+                    <span class="hidden lg:block text-[10px] uppercase tracking-widest font-black">Painel Central</span>
+                </button>
+                <button onclick="navigate('agenda')" id="nav-agenda" class="sidebar-nav w-full flex items-center gap-5 px-8 py-5 transition-all">
+                    <i class="fa-solid fa-calendar-check text-xl"></i>
+                    <span class="hidden lg:block text-[10px] uppercase tracking-widest font-black">Agenda Médica</span>
+                </button>
+                <button onclick="navigate('pacientes')" id="nav-pacientes" class="sidebar-nav w-full flex items-center gap-5 px-8 py-5 transition-all">
+                    <i class="fa-solid fa-hospital-user text-xl"></i>
+                    <span class="hidden lg:block text-[10px] uppercase tracking-widest font-black">Prontuário PEP</span>
+                </button>
+                <button onclick="navigate('laboratorio')" id="nav-laboratorio" class="sidebar-nav w-full flex items-center gap-5 px-8 py-5 transition-all">
+                    <i class="fa-solid fa-flask-vial text-xl"></i>
+                    <span class="hidden lg:block text-[10px] uppercase tracking-widest font-black">Laboratório Digital</span>
+                </button>
+            </nav>
+
+            <div class="p-6 border-t border-slate-50 space-y-2">
+                <button onclick="navigate('config')" id="nav-config" class="sidebar-nav w-full flex items-center gap-5 px-8 py-4 rounded-xl text-slate-400 transition-all hover:bg-slate-50">
+                    <i class="fa-solid fa-id-card-clip text-lg"></i>
+                    <span class="hidden lg:block text-[9px] uppercase tracking-widest font-black">Meu Perfil</span>
+                </button>
+                <button onclick="logout()" class="w-full flex items-center gap-5 px-8 py-4 rounded-xl text-ui-danger hover:bg-red-50 transition-all">
+                    <i class="fa-solid fa-power-off text-lg"></i>
+                    <span class="hidden lg:block text-[9px] uppercase tracking-widest font-black">Deslogar</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-grow flex flex-col min-w-0 bg-ui-surface">
+            <header class="h-20 bg-white border-b border-ui-border flex items-center justify-between px-10 shrink-0">
+                <div class="flex flex-col">
+                    <span id="breadcrumb" class="text-[8px] font-black text-slate-400 uppercase tracking-[0.15em] mb-1">Medical Intelligence</span>
+                    <h2 id="page-title" class="text-lg font-extrabold text-slate-900 tracking-tight">Painel</h2>
+                </div>
+                <div class="flex items-center gap-6">
+                    <div class="flex flex-col text-right">
+                        <p id="header-doctor-title" class="text-xs font-black text-slate-900 leading-none">Bem-vindo(a)</p>
+                        <p id="header-doctor-crm" class="text-[9px] text-brand-500 font-bold uppercase tracking-tighter mt-1"></p>
+                    </div>
+                    <div class="relative">
+                        <img id="header-doctor-photo" src="" class="w-11 h-11 rounded-xl object-cover ring-2 ring-slate-100 border border-slate-200 bg-slate-50">
+                        <div id="header-photo-placeholder" class="hidden w-11 h-11 rounded-xl bg-brand-500 items-center justify-center text-white text-xs font-black"></div>
+                    </div>
+                </div>
+            </header>
+
+            <div id="content-area" class="flex-grow overflow-y-auto custom-scroll p-8">
+                <!-- Conteúdo Dinâmico Aqui -->
+            </div>
+        </main>
+
+        <!-- AI Sidebar (Campelo.AI) -->
+        <aside class="w-80 bg-slate-900 border-l border-slate-800 hidden xl:flex flex-col shrink-0">
+            <div class="p-6 border-b border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <div class="w-2 h-2 bg-brand-500 rounded-full animate-pulse"></div>
+                    <span class="text-[9px] font-black uppercase text-white tracking-widest">Campelo.AI Active</span>
+                </div>
+                <i class="fa-solid fa-brain text-brand-500"></i>
+            </div>
+            
+            <div id="ai-messages" class="flex-grow p-5 space-y-4 overflow-y-auto custom-scroll">
+                <!-- Mensagens da IA aqui -->
+            </div>
+
+            <div class="p-6 border-t border-slate-800">
+                <div class="relative">
+                    <input type="text" id="ai-input" placeholder="Consultar inteligência..." class="w-full p-4 pr-12 bg-slate-800/50 border border-slate-700 rounded-xl text-xs text-white outline-none focus:border-brand-500 transition-all">
+                    <button onclick="aiPrompt()" class="fa-solid fa-paper-plane absolute right-4 top-4 text-brand-500 hover:text-white transition-all"></button>
+                </div>
+                <p class="text-[7px] text-slate-500 uppercase font-black tracking-widest mt-3 text-center">Analista de Apoio à Decisão Clínica</p>
+            </div>
+        </aside>
+    </div>
+
+    <script>
+        // Estado Global da Aplicação
+        const state = {
+            view: 'dashboard',
+            doctor: null,
+            patients: JSON.parse(localStorage.getItem('campelo_patients')) || [
+                { id: 3001, name: 'Eduardo Martins', age: 45, sex: 'M', status: 'Ativo', history: 'Paciente hipertenso. Faz uso de Losartana 50mg.', exams: [{name: 'Glicemia', value: '110', unit: 'mg/dL', ref: '70-99', date: '20/05/2024'}] },
+                { id: 3002, name: 'Lúcia Ferreira', age: 29, sex: 'F', status: 'Estável', history: 'Check-up anual. Sem queixas.', exams: [] }
+            ],
+            appointments: JSON.parse(localStorage.getItem('campelo_agenda')) || [
+                { id: 101, patient: 'Eduardo Martins', time: '10:00', status: 'Confirmado' }
+            ],
+            selectedPatient: null,
+            tempGender: 'M'
+        };
+
+        // --- AUTENTICAÇÃO E LOGIN ---
+
+        function toggleAuth(isRegister) {
+            document.getElementById('login-form').classList.toggle('hidden', isRegister);
+            document.getElementById('register-form').classList.toggle('hidden', !isRegister);
+        }
+
+        function setGender(g) {
+            state.tempGender = g;
+            document.getElementById('gender-m').classList.toggle('active', g === 'M');
+            document.getElementById('gender-f').classList.toggle('active', g === 'F');
+        }
+
+        async function handleRegister() {
+            const name = document.getElementById('reg-name').value;
+            const crm = document.getElementById('reg-crm').value;
+            const email = document.getElementById('reg-email').value;
+            const pass = document.getElementById('reg-pass').value;
+            const spec = document.getElementById('reg-spec').value;
+            const photoFile = document.getElementById('reg-photo').files[0];
+
+            if(!name || !email || !pass) return alert("Preencha todos os campos fundamentais.");
+
+            let photoData = "";
+            if(photoFile) {
+                photoData = await toBase64(photoFile);
+            } else {
+                photoData = `https://api.dicebear.com/7.x/avataaars/svg?seed=${name}`;
+            }
+
+            const doctorData = {
+                name, crm, email, pass, spec,
+                gender: state.tempGender,
+                title: state.tempGender === 'M' ? 'Dr.' : 'Dra.',
+                photo: photoData
+            };
+
+            localStorage.setItem('campelo_user', JSON.stringify(doctorData));
+            state.doctor = doctorData;
+            initSession();
+        }
+
+        function handleLogin() {
+            const email = document.getElementById('login-email').value;
+            const pass = document.getElementById('login-pass').value;
+            const saved = JSON.parse(localStorage.getItem('campelo_user'));
+
+            if(saved && saved.email === email && saved.pass === pass) {
+                state.doctor = saved;
+                initSession();
+            } else {
+                alert("Credenciais inválidas ou médico não cadastrado.");
+            }
+        }
+
+        function toBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = error => reject(error);
+            });
+        }
+
+        function initSession() {
+            document.getElementById('auth-screen').classList.add('hidden');
+            document.getElementById('app-interface').classList.remove('hidden');
+            updateGlobalUI();
+            aiLog(`Sessão iniciada com sucesso. Bem-vindo(a), ${state.doctor.title} ${state.doctor.name.split(' ')[0]}. Estou monitorando sua agenda de hoje.`, 'success');
+            navigate('dashboard');
+        }
+
+        function logout() {
+            state.doctor = null;
+            document.getElementById('app-interface').classList.add('hidden');
+            document.getElementById('auth-screen').classList.remove('hidden');
+        }
+
+        function updateGlobalUI() {
+            if(!state.doctor) return;
+            const headerTitle = document.getElementById('header-doctor-title');
+            const headerCrm = document.getElementById('header-doctor-crm');
+            const headerPhoto = document.getElementById('header-doctor-photo');
+            const placeholder = document.getElementById('header-photo-placeholder');
+
+            headerTitle.innerText = `${state.doctor.title} ${state.doctor.name}`;
+            headerCrm.innerText = `${state.doctor.spec} | CRM ${state.doctor.crm}`;
+            
+            if(state.doctor.photo) {
+                headerPhoto.src = state.doctor.photo;
+                headerPhoto.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            } else {
+                headerPhoto.classList.add('hidden');
+                placeholder.classList.remove('hidden');
+                placeholder.innerText = state.doctor.name.charAt(0);
+            }
+        }
+
+        // --- NAVEGAÇÃO E ROTAS ---
+
+        function navigate(view) {
+            state.view = view;
+            document.querySelectorAll('.sidebar-nav').forEach(el => el.classList.remove('active'));
+            const btn = document.getElementById(`nav-${view}`);
+            if(btn) btn.classList.add('active');
+            
+            const titles = { dashboard: 'Painel Central', agenda: 'Agenda Médica', pacientes: 'Prontuário PEP', laboratorio: 'Laboratório Digital', config: 'Meu Perfil' };
+            document.getElementById('page-title').innerText = titles[view];
+            document.getElementById('breadcrumb').innerText = `Campelo.i / ${view.toUpperCase()}`;
+            render();
+        }
+
+        function render() {
+            const container = document.getElementById('content-area');
+            container.innerHTML = '';
+            switch(state.view) {
+                case 'dashboard': renderDashboard(container); break;
+                case 'agenda': renderAgenda(container); break;
+                case 'pacientes': renderPacientes(container); break;
+                case 'laboratorio': renderLaboratorio(container); break;
+                case 'config': renderConfig(container); break;
+            }
+        }
+
+        // --- MÓDULOS DE INTERFACE ---
+
+        function renderDashboard(container) {
+            container.innerHTML = `
+                <div class="grid grid-cols-12 gap-6 animate-fade-in">
+                    <div class="col-span-12 lg:col-span-8 space-y-6">
+                        <div class="bg-white p-8 rounded-[2rem] card-shadow flex items-center justify-between border border-slate-100">
+                            <div>
+                                <h3 class="text-2xl font-black text-slate-900 tracking-tight">Bom dia, ${state.doctor.title} ${state.doctor.name.split(' ')[0]}!</h3>
+                                <p class="text-slate-400 text-xs mt-1 font-medium">Sua clínica possui <span class="text-brand-500 font-bold">${state.appointments.length} atendimentos</span> confirmados.</p>
+                            </div>
+                            <div class="w-16 h-16 bg-brand-50 rounded-2xl flex items-center justify-center text-brand-500"><i class="fa-solid fa-stethoscope text-2xl"></i></div>
+                        </div>
+                        <div class="bg-white p-8 rounded-[2rem] card-shadow border border-slate-100">
+                            <div class="flex justify-between items-center mb-6">
+                                <h4 class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Fluxo Semanal</h4>
+                            </div>
+                            <div class="chart-container"><canvas id="dash-chart"></canvas></div>
+                        </div>
+                    </div>
+                    <div class="col-span-12 lg:col-span-4 space-y-6">
+                        <div class="bg-brand-600 p-8 rounded-[2.5rem] card-shadow text-white relative overflow-hidden group">
+                            <h4 class="text-[9px] font-black uppercase opacity-60 mb-4 tracking-widest relative z-10">Status do Plantão</h4>
+                            <p class="text-2xl font-bold relative z-10">${state.appointments.length} Consultas</p>
+                            <button onclick="navigate('agenda')" class="mt-6 w-full py-4 bg-white text-brand-600 rounded-2xl text-[9px] font-black uppercase tracking-widest shadow-lg">Ver Agenda</button>
+                        </div>
+                        <div class="bg-white p-6 rounded-[2rem] card-shadow border border-slate-100">
+                             <h4 class="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-4">Acesso Rápido</h4>
+                             <div class="grid grid-cols-2 gap-3">
+                                <button onclick="navigate('agenda')" class="p-4 bg-slate-50 rounded-2xl flex flex-col items-center gap-2">
+                                    <i class="fa-solid fa-plus text-slate-400"></i>
+                                    <span class="text-[8px] font-black uppercase text-slate-500">Agendar</span>
+                                </button>
+                                <button onclick="navigate('laboratorio')" class="p-4 bg-slate-50 rounded-2xl flex flex-col items-center gap-2">
+                                    <i class="fa-solid fa-flask text-slate-400"></i>
+                                    <span class="text-[8px] font-black uppercase text-slate-500">Laboratório</span>
+                                </button>
+                             </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            setTimeout(initDashChart, 100);
+        }
+
+        function renderAgenda(container) {
+            container.innerHTML = `
+                <div class="grid grid-cols-12 gap-8 animate-fade-in">
+                    <div class="col-span-12 lg:col-span-8 bg-white rounded-[2.5rem] p-8 card-shadow border border-slate-100">
+                        <h3 class="text-xl font-black text-slate-900 tracking-tight mb-8">Fluxo de Hoje</h3>
+                        <div class="space-y-3">
+                            ${state.appointments.map(a => `
+                                <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-2xl border border-transparent hover:border-brand-500 transition-all group">
+                                    <div class="w-16 text-center font-black text-slate-400 text-xs">${a.time}</div>
+                                    <div class="flex-grow">
+                                        <p class="font-bold text-slate-800 text-sm">${a.patient}</p>
+                                        <p class="text-[9px] font-black text-brand-500 uppercase">${a.status}</p>
+                                    </div>
+                                    <button onclick="startAppointment('${a.patient}')" class="px-6 py-2.5 bg-slate-900 text-white rounded-xl text-[9px] font-black uppercase tracking-widest hover:bg-brand-500">Atender</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                    <div class="col-span-12 lg:col-span-4 bg-slate-900 rounded-[2.5rem] p-8 text-white">
+                        <h3 class="text-lg font-black tracking-tight mb-6">Novo Registro</h3>
+                        <div class="space-y-4">
+                            <input type="text" id="add-name" placeholder="Paciente" class="w-full p-4 bg-white/5 border border-white/10 rounded-xl text-sm">
+                            <input type="time" id="add-time" class="w-full p-4 bg-white/5 border border-white/10 rounded-xl text-sm">
+                            <button onclick="addAppointment()" class="w-full py-4 bg-brand-500 text-white rounded-xl font-black text-[10px] uppercase">Agendar</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderPacientes(container) {
+            container.innerHTML = `
+                <div class="grid grid-cols-12 gap-8 h-full animate-fade-in">
+                    <div class="col-span-12 lg:col-span-4 space-y-4">
+                        ${state.patients.map(p => `
+                            <div onclick="selectPatient(${p.id})" class="p-5 rounded-2xl border-2 cursor-pointer transition-all ${state.selectedPatient?.id === p.id ? 'border-brand-500 bg-brand-50' : 'border-transparent bg-white'}">
+                                <p class="font-bold text-slate-800 text-sm">${p.name}</p>
+                                <p class="text-[9px] font-black text-slate-400 uppercase">${p.age} anos • ${p.sex}</p>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="col-span-12 lg:col-span-8 bg-white rounded-[2.5rem] card-shadow border border-slate-100 p-8">
+                        ${state.selectedPatient ? `
+                            <div class="flex justify-between items-center mb-8 border-b border-slate-50 pb-6">
+                                <h3 class="text-2xl font-black text-slate-900">${state.selectedPatient.name}</h3>
+                                <button onclick="exportPDF('PRONTUÁRIO')" class="px-6 py-2.5 bg-brand-500 text-white rounded-xl text-[9px] font-black uppercase">Gerar PDF</button>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                                <div class="space-y-4">
+                                    <label class="text-[9px] font-black uppercase text-slate-400">Evolução Clínica</label>
+                                    <textarea id="pep-text" class="w-full p-5 bg-slate-50 rounded-2xl border border-slate-100 text-xs leading-relaxed min-h-[250px]" onchange="updateHistory(this.value)">${state.selectedPatient.history}</textarea>
+                                </div>
+                                <div class="chart-container"><canvas id="radar-chart"></canvas></div>
+                            </div>
+                        ` : '<div class="text-center py-20 text-slate-400 font-bold uppercase text-xs">Selecione um paciente</div>'}
+                    </div>
+                </div>
+            `;
+            if(state.selectedPatient) setTimeout(initRadarChart, 100);
+        }
+
+        function renderLaboratorio(container) {
+            const p = state.selectedPatient;
+            container.innerHTML = `
+                <div class="max-w-4xl mx-auto space-y-6 animate-fade-in">
+                    <div class="bg-white p-8 rounded-[2.5rem] card-shadow flex items-center justify-between border border-slate-100">
+                        <h2 class="text-2xl font-black text-slate-900 tracking-tight">Laboratório Digital</h2>
+                        ${p ? `<div class="px-4 py-2 bg-brand-50 rounded-xl text-brand-600 text-xs font-bold">${p.name}</div>` : ''}
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-white p-8 rounded-[2.5rem] card-shadow border border-slate-100">
+                            <h4 class="text-[9px] font-black text-slate-400 uppercase mb-6">Novo Exame</h4>
+                            <div class="space-y-4">
+                                <input type="text" id="lab-name" placeholder="Exame (ex: Glicemia)" class="w-full p-4 bg-slate-50 border rounded-xl text-sm">
+                                <div class="grid grid-cols-2 gap-3">
+                                    <input type="text" id="lab-value" placeholder="Valor" class="w-full p-4 bg-slate-50 border rounded-xl text-sm">
+                                    <input type="text" id="lab-unit" placeholder="Unid." class="w-full p-4 bg-slate-50 border rounded-xl text-sm">
+                                </div>
+                                <input type="text" id="lab-ref" placeholder="Referência (ex: 70-99)" class="w-full p-4 bg-slate-50 border rounded-xl text-sm">
+                                <button onclick="saveLabResult()" class="w-full py-4 bg-slate-900 text-white rounded-xl font-black text-[10px] uppercase">Lançar Resultado</button>
+                            </div>
+                        </div>
+                        <div class="bg-white p-8 rounded-[2.5rem] card-shadow border border-slate-100 overflow-y-auto max-h-[400px]">
+                            <h4 class="text-[9px] font-black text-slate-400 uppercase mb-6">Histórico</h4>
+                            ${p && p.exams.length > 0 ? p.exams.map(e => `
+                                <div class="p-3 bg-slate-50 rounded-xl mb-2 flex justify-between">
+                                    <span class="text-xs font-bold">${e.name}</span>
+                                    <span class="text-xs font-black text-brand-600">${e.value} ${e.unit}</span>
+                                </div>
+                            `).join('') : '<p class="text-xs text-slate-300">Nenhum exame vinculado.</p>'}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderConfig(container) {
+            container.innerHTML = `
+                <div class="max-w-xl mx-auto bg-white p-10 rounded-[3rem] card-shadow animate-fade-in border border-slate-100">
+                    <h3 class="text-lg font-black text-slate-900 mb-8 uppercase text-center">Perfil Profissional</h3>
+                    <div class="flex flex-col items-center mb-8">
+                        <div class="relative group">
+                            <img id="cfg-img" src="${state.doctor.photo}" class="w-32 h-32 rounded-[2.5rem] object-cover ring-8 ring-slate-50 shadow-xl border border-slate-200">
+                            <div id="cfg-placeholder" class="hidden w-32 h-32 rounded-[2.5rem] bg-brand-500 items-center justify-center text-white text-4xl font-black shadow-xl">${state.doctor.name.charAt(0)}</div>
+                            <button onclick="document.getElementById('photo-up').click()" class="absolute -right-2 -bottom-2 bg-brand-500 text-white w-10 h-10 rounded-xl border-4 border-white shadow-lg flex items-center justify-center hover:scale-110 transition-all"><i class="fa-solid fa-camera text-xs"></i></button>
+                            <input type="file" id="photo-up" class="hidden" accept="image/*" onchange="updateProfilePhoto(this)">
+                        </div>
+                    </div>
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div class="space-y-1"><label class="text-[8px] font-black uppercase text-slate-400 ml-2">Nome</label><input type="text" id="cfg-name" value="${state.doctor.name}" class="w-full p-4 bg-slate-50 rounded-xl text-sm font-bold border"></div>
+                            <div class="space-y-1"><label class="text-[8px] font-black uppercase text-slate-400 ml-2">CRM</label><input type="text" id="cfg-crm" value="${state.doctor.crm}" class="w-full p-4 bg-slate-50 rounded-xl text-sm font-bold border"></div>
+                        </div>
+                        <div class="space-y-1"><label class="text-[8px] font-black uppercase text-slate-400 ml-2">Especialidade</label><input type="text" id="cfg-spec" value="${state.doctor.spec}" class="w-full p-4 bg-slate-50 rounded-xl text-sm font-bold border"></div>
+                        <button onclick="saveDoctorConfig()" class="w-full py-5 bg-slate-900 text-white rounded-[1.5rem] font-black text-[10px] uppercase shadow-xl mt-8">Salvar Alterações</button>
+                    </div>
+                </div>
+            `;
+            if(!state.doctor.photo) {
+                document.getElementById('cfg-img').classList.add('hidden');
+                document.getElementById('cfg-placeholder').classList.remove('hidden');
+            }
+        }
+
+        // --- LÓGICA DE DADOS ---
+
+        async function updateProfilePhoto(input) {
+            if(input.files && input.files[0]) {
+                const base64 = await toBase64(input.files[0]);
+                state.doctor.photo = base64;
+                saveDoctorConfig();
+            }
+        }
+
+        function saveDoctorConfig() {
+            if(state.view === 'config') {
+                state.doctor.name = document.getElementById('cfg-name').value;
+                state.doctor.crm = document.getElementById('cfg-crm').value;
+                state.doctor.spec = document.getElementById('cfg-spec').value;
+            }
+            localStorage.setItem('campelo_user', JSON.stringify(state.doctor));
+            updateGlobalUI();
+            aiLog(`Perfil de ${state.doctor.title} ${state.doctor.name.split(' ')[0]} atualizado.`, 'success');
+            navigate('dashboard');
+        }
+
+        function aiLog(msg, type = 'info') {
+            const area = document.getElementById('ai-messages');
+            const card = document.createElement('div');
+            card.className = `p-4 rounded-xl text-[10px] font-medium leading-relaxed border animate-fade-in ${type === 'success' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-brand-500/10 text-brand-400 border-brand-500/20'}`;
+            card.innerHTML = `<div class="flex gap-3"><i class="fa-solid fa-brain mt-1"></i><p>${msg}</p></div>`;
+            area.prepend(card);
+        }
+
+        function aiPrompt() {
+            const input = document.getElementById('ai-input');
+            if(!input.value) return;
+            aiLog(`${state.doctor.title}, estou analisando o contexto clínico para sua dúvida: "${input.value}"...`);
+            input.value = '';
+        }
+
+        function saveLabResult() {
+            if(!state.selectedPatient) return alert("Selecione um paciente");
+            const name = document.getElementById('lab-name').value;
+            const value = document.getElementById('lab-value').value;
+            const unit = document.getElementById('lab-unit').value;
+            const ref = document.getElementById('lab-ref').value;
+            if(!name || !value) return;
+
+            const exam = { name, value, unit, ref, date: new Date().toLocaleDateString() };
+            state.selectedPatient.exams.push(exam);
+            localStorage.setItem('campelo_patients', JSON.stringify(state.patients));
+            aiLog(`Resultado de ${name} registrado para ${state.selectedPatient.name}.`, 'success');
+            render();
+        }
+
+        function addAppointment() {
+            const name = document.getElementById('add-name').value;
+            const time = document.getElementById('add-time').value;
+            if(!name || !time) return;
+            state.appointments.push({ id: Date.now(), patient: name, time, status: 'Confirmado' });
+            localStorage.setItem('campelo_agenda', JSON.stringify(state.appointments));
+            render();
+        }
+
+        function startAppointment(name) {
+            let p = state.patients.find(x => x.name === name);
+            if(!p) {
+                p = { id: Date.now(), name, age: 30, sex: '?', status: 'Novo', history: '', exams: [] };
+                state.patients.push(p);
+                localStorage.setItem('campelo_patients', JSON.stringify(state.patients));
+            }
+            state.selectedPatient = p;
+            navigate('pacientes');
+        }
+
+        function selectPatient(id) {
+            state.selectedPatient = state.patients.find(p => p.id === id);
+            render();
+        }
+
+        function updateHistory(val) {
+            if(state.selectedPatient) {
+                state.selectedPatient.history = val;
+                localStorage.setItem('campelo_patients', JSON.stringify(state.patients));
+            }
+        }
+
+        function exportPDF(type) {
+            if(!state.selectedPatient) return;
+            document.getElementById('print-doc-title').innerText = type;
+            document.getElementById('print-doctor-info').innerText = `${state.doctor.title} ${state.doctor.name} | CRM ${state.doctor.crm}`;
+            document.getElementById('print-patient-name').innerText = state.selectedPatient.name;
+            document.getElementById('print-date').innerText = new Date().toLocaleDateString();
+            document.getElementById('print-token').innerText = Math.random().toString(36).substr(2, 6).toUpperCase();
+            document.getElementById('print-content').innerText = state.selectedPatient.history || "Nenhum histórico registrado.";
+            document.getElementById('print-footer-name').innerText = state.doctor.name;
+            document.getElementById('print-footer-crm').innerText = state.doctor.crm;
+            window.print();
+        }
+
+        // --- GRÁFICOS ---
+
+        function initDashChart() {
+            const ctx = document.getElementById('dash-chart');
+            if(!ctx) return;
+            new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex'],
+                    datasets: [{ label: 'Pacientes', data: [12, 19, 14, 22, 18], backgroundColor: '#0066ff', borderRadius: 8 }]
+                },
+                options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { display: false }, x: { grid: { display: false } } } }
+            });
+        }
+
+        function initRadarChart() {
+            const ctx = document.getElementById('radar-chart');
+            if(!ctx) return;
+            new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: ['Glicemia', 'Pressão', 'IMC', 'Stress', 'Sono'],
+                    datasets: [{ label: 'Risco', data: [80, 70, 90, 65, 85], backgroundColor: 'rgba(0,102,255,0.1)', borderColor: '#0066ff', borderWidth: 2 }]
+                },
+                options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { r: { ticks: { display: false } } } }
+            });
+        }
+
+        window.onload = () => {
+            const saved = JSON.parse(localStorage.getItem('campelo_user'));
+            if(saved) {
+                state.doctor = saved;
+                initSession();
+            }
+        };
+    </script>
+</body>
+</html>
